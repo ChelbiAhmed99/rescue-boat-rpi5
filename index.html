@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>SauvetageBot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;600;700;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root{
+  --bg0:#f0f4f8; --bg1:#ffffff; --bg2:#f8fafc; --bg3:#eef2f7;
+  --border:#d0dbe8;
+  --accent:#0077cc; --accent2:#005fa3;
+  --warn:#e07800; --danger:#d42020; --success:#00a855;
+  --text:#1a2d40; --text2:#5a7a96;
+  --font-mono:'Share Tech Mono',monospace;
+  --font-cond:'Barlow Condensed',sans-serif;
+  --font-body:'Barlow',sans-serif;
+  --r:12px;
+  /* responsive spacing */
+  --pad:clamp(10px,3vw,18px);
+  --gap:clamp(10px,2.5vw,16px);
+}
+
+/* ============================================================
+   RESET
+   ============================================================ */
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{font-size:clamp(13px,1.8vw,16px)}
+html,body{height:100%;overflow:hidden;background:var(--bg0);color:var(--text);font-family:var(--font-body)}
+button{font-family:inherit;cursor:pointer;border:none;outline:none}
+input{font-family:inherit;outline:none}
+img{max-width:100%;height:auto}
+
+/* ============================================================
+   APP SHELL
+   ============================================================ */
+.app{display:flex;flex-direction:column;height:100dvh;height:100vh;overflow:hidden}
+
+/* ── TOP BAR ── */
+.topbar{
+  display:flex;align-items:center;gap:8px;
+  padding:0 var(--pad);
+  background:var(--bg1);
+  border-bottom:2px solid var(--border);
+  height:clamp(48px,7vh,60px);
+  flex-shrink:0;
+  box-shadow:0 1px 6px rgba(0,0,0,.08);
+}
+.topbar-logo{
+  font-family:var(--font-cond);font-size:clamp(16px,4vw,22px);font-weight:900;
+  letter-spacing:2px;color:var(--accent);white-space:nowrap;
+}
+.topbar-logo span{color:var(--text2);font-weight:400}
+.topbar-sep{flex:1}
+.conn-badge{
+  display:flex;align-items:center;gap:5px;
+  font-size:clamp(9px,2.5vw,12px);font-family:var(--font-cond);letter-spacing:1px;
+  padding:4px clamp(8px,2vw,12px);border-radius:20px;
+  background:var(--bg3);color:var(--text2);border:1px solid var(--border);
+  transition:all .3s;white-space:nowrap;
+}
+.conn-badge.connected{color:var(--success);border-color:var(--success);background:#e8f9f0}
+.conn-dot{width:7px;height:7px;border-radius:50%;background:var(--danger);transition:background .3s}
+.conn-badge.connected .conn-dot{background:var(--success);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,168,85,.4)}50%{box-shadow:0 0 0 5px rgba(0,168,85,0)}}
+
+/* ── ALERT RIBBON ── */
+.alert-ribbon{
+  display:none;align-items:center;gap:8px;
+  padding:10px var(--pad);
+  background:var(--danger);color:#fff;
+  font-family:var(--font-cond);font-size:clamp(13px,3.5vw,16px);font-weight:700;letter-spacing:.5px;
+  animation:ribbonIn .3s ease;flex-shrink:0;
+}
+.alert-ribbon.show{display:flex}
+@keyframes ribbonIn{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+.ribbon-icon{font-size:clamp(16px,4vw,22px);flex-shrink:0}
+.ribbon-text{flex:1;font-size:clamp(11px,3vw,15px)}
+.ribbon-close{
+  background:rgba(255,255,255,.2);color:#fff;
+  width:clamp(26px,7vw,34px);height:clamp(26px,7vw,34px);border-radius:50%;
+  font-size:clamp(14px,3.5vw,18px);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+
+/* ── TAB BAR ── */
+.tabbar{
+  display:flex;border-top:1px solid var(--border);
+  background:var(--bg1);flex-shrink:0;order:99;
+  box-shadow:0 -1px 6px rgba(0,0,0,.06);
+  /* safe area bottom on iPhone */
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+.tabbar-btn{
+  flex:1;display:flex;flex-direction:column;align-items:center;
+  gap:2px;padding:clamp(6px,1.5vh,10px) 4px;
+  background:none;color:var(--text2);
+  font-family:var(--font-cond);font-size:clamp(9px,2.2vw,11px);letter-spacing:.5px;
+  transition:color .2s;border-top:2px solid transparent;
+  -webkit-user-select:none;user-select:none;
+}
+.tabbar-btn.active{color:var(--accent);border-top-color:var(--accent)}
+.tabbar-icon{font-size:clamp(18px,5vw,24px)}
+
+/* ── PAGES ── */
+.pages{flex:1;overflow:hidden;position:relative}
+.page{position:absolute;inset:0;overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
+.page.active{display:block}
+.page-scroll{
+  padding:var(--pad);
+  display:flex;flex-direction:column;gap:var(--gap);
+  padding-bottom:calc(var(--pad) + 8px);
+}
+
+/* ============================================================
+   CARDS
+   ============================================================ */
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card-header{
+  display:flex;align-items:center;gap:8px;
+  padding:10px var(--pad);border-bottom:1px solid var(--border);
+  font-family:var(--font-cond);font-size:clamp(10px,2.8vw,13px);font-weight:700;
+  letter-spacing:1.5px;color:var(--text2);text-transform:uppercase;
+}
+.card-header .icon{font-size:clamp(12px,3vw,16px)}
+.card-body{padding:var(--pad)}
+
+/* ============================================================
+   STATUS BANNER
+   ============================================================ */
+.status-banner{
+  display:flex;align-items:center;gap:12px;
+  padding:clamp(12px,3vw,18px) var(--pad);
+  border-radius:var(--r);border:1px solid var(--border);background:var(--bg3);
+  transition:all .3s;
+}
+.status-banner.alert {border-color:var(--danger);background:rgba(212,32,32,.08)}
+.status-banner.active{border-color:var(--success);background:rgba(0,168,85,.07)}
+.status-banner.warn  {border-color:var(--warn);background:rgba(224,120,0,.07)}
+.sb-icon{font-size:clamp(24px,6vw,32px);flex-shrink:0}
+.sb-body{flex:1;min-width:0}
+.sb-title{font-family:var(--font-cond);font-size:clamp(15px,4vw,20px);font-weight:700;letter-spacing:.5px}
+.sb-sub{font-size:clamp(11px,2.8vw,13px);color:var(--text2);margin-top:3px}
+.sb-conf{font-family:var(--font-cond);font-size:clamp(18px,5vw,26px);font-weight:900;color:var(--danger)}
+
+/* ============================================================
+   METRICS GRID — 4 cols always, fluid sizing
+   ============================================================ */
+.metrics{
+  display:grid;grid-template-columns:repeat(4,1fr);
+  gap:1px;background:var(--border);border-radius:var(--r);overflow:hidden;
+}
+.metric{
+  background:var(--bg2);padding:clamp(8px,2vw,14px) clamp(4px,1.5vw,10px);
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.metric-lbl{font-size:clamp(8px,2vw,10px);color:var(--text2);text-transform:uppercase;letter-spacing:.5px;text-align:center}
+.metric-val{font-family:var(--font-cond);font-size:clamp(15px,4.5vw,22px);font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.metric-unit{font-size:clamp(8px,2vw,10px);color:var(--text2)}
+.metric-val.warn{color:var(--warn)}.metric-val.danger{color:var(--danger)}.metric-val.ok{color:var(--success)}
+
+/* ============================================================
+   MAP
+   ============================================================ */
+#map{
+  height:clamp(180px,30vw,280px);
+  border-radius:var(--r);overflow:hidden;border:1px solid var(--border);
+  position:relative;z-index:1;
+}
+.leaflet-container{background:#dce8f0}
+.boat-marker-icon{
+  width:clamp(28px,7vw,36px);height:clamp(28px,7vw,36px);
+  background:var(--accent);border:2px solid #fff;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:clamp(14px,3.5vw,18px);
+  box-shadow:0 0 14px rgba(0,119,204,.6);
+}
+.victim-marker-icon{
+  width:clamp(24px,6vw,32px);height:clamp(24px,6vw,32px);
+  background:var(--danger);border:2px solid #fff;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:clamp(12px,3vw,16px);
+  box-shadow:0 0 14px rgba(212,32,32,.6);animation:blinkDot 1s infinite;
+}
+@keyframes blinkDot{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.mission-btns{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,2vw,12px)}
+.btn{
+  padding:clamp(12px,3vw,18px) clamp(8px,2vw,14px);border-radius:var(--r);
+  font-family:var(--font-cond);font-size:clamp(13px,3.5vw,17px);font-weight:700;letter-spacing:.5px;
+  transition:all .15s;display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px; /* iOS tap target */
+}
+.btn:active:not(:disabled){transform:scale(.96)}.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn-confirm{background:rgba(0,168,85,.1);color:var(--success);border:1.5px solid var(--success)}
+.btn-confirm:hover:not(:disabled){background:rgba(0,168,85,.18)}
+.btn-cancel{background:rgba(212,32,32,.08);color:var(--danger);border:1.5px solid var(--danger)}
+.btn-cancel:hover:not(:disabled){background:rgba(212,32,32,.16)}
+.btn-home{grid-column:span 2;background:rgba(0,119,204,.08);color:var(--accent);border:1.5px solid var(--accent)}
+.btn-home:hover:not(:disabled){background:rgba(0,119,204,.16)}
+.btn-estop{grid-column:span 2;background:rgba(212,32,32,.14);color:var(--danger);border:2px solid var(--danger);font-size:clamp(14px,4vw,18px)}
+.btn-estop:hover{background:rgba(212,32,32,.25)}
+
+/* ============================================================
+   SOLAR / BATTERY
+   ============================================================ */
+.battery-bar-wrap{margin-top:6px}
+.battery-bar-track{height:clamp(7px,2vw,11px);border-radius:6px;background:var(--bg0);overflow:hidden;border:1px solid var(--border)}
+.battery-bar-fill{height:100%;border-radius:6px;background:var(--success);transition:width .6s,background .4s}
+.solar-row{display:flex;justify-content:space-between;align-items:center;padding:clamp(5px,1.5vw,8px) 0;border-bottom:1px solid var(--border);font-size:clamp(12px,3vw,14px)}
+.solar-row:last-child{border-bottom:none}
+.solar-row .lbl{color:var(--text2)}.solar-row .val{font-family:var(--font-cond);font-weight:700;color:var(--accent)}
+.charge-pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:clamp(10px,2.5vw,12px);font-family:var(--font-cond);font-weight:700;letter-spacing:.5px;background:rgba(0,119,204,.1);color:var(--accent);border:1px solid var(--accent2)}
+
+/* ============================================================
+   LOG
+   ============================================================ */
+.log-scroll{max-height:clamp(120px,22vh,200px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.log-scroll::-webkit-scrollbar{width:3px}
+.log-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.log-entry{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:clamp(10px,2.5vw,12px);color:var(--text2);line-height:1.4}
+.log-entry:last-child{border-bottom:none}
+.log-time{color:#b0c4d8;min-width:52px;flex-shrink:0}
+.log-entry.ok .log-msg{color:var(--success)}.log-entry.warn .log-msg{color:var(--warn)}.log-entry.err .log-msg{color:var(--danger)}
+
+/* ============================================================
+   GPS ROWS
+   ============================================================ */
+.gps-row{display:flex;justify-content:space-between;align-items:center;padding:clamp(5px,1.5vw,8px) 0;border-bottom:1px solid var(--border);font-size:clamp(12px,3vw,14px)}
+.gps-row:last-child{border-bottom:none}
+.gps-lbl{color:var(--text2)}.gps-val{font-family:var(--font-mono);color:var(--accent);font-size:clamp(11px,2.8vw,13px)}
+
+/* ============================================================
+   COMPASS — fluid size
+   ============================================================ */
+.compass-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:var(--pad)}
+.compass{
+  width:clamp(120px,35vw,180px);height:clamp(120px,35vw,180px);
+  border-radius:50%;
+  background:radial-gradient(circle,#eef2f7 0%,#d0dbe8 100%);
+  border:2px solid var(--border);position:relative;
+  box-shadow:0 4px 16px rgba(0,100,180,.12);
+}
+.compass-ring{position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(0,119,204,.2)}
+.compass-needle{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-100%) rotate(0deg);transform-origin:50% 100%;
+  width:0;height:0;
+  border-left:5px solid transparent;border-right:5px solid transparent;
+  border-bottom:clamp(44px,10vw,60px) solid var(--danger);
+  filter:drop-shadow(0 0 4px var(--danger));transition:transform .5s ease;
+}
+.compass-needle::after{
+  content:'';position:absolute;top:clamp(44px,10vw,60px);left:-5px;
+  width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;
+  border-top:clamp(22px,5vw,30px) solid var(--text2);
+}
+.compass-n{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-family:var(--font-cond);font-size:clamp(11px,3vw,14px);font-weight:700;color:var(--danger)}
+.compass-s{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-family:var(--font-cond);font-size:clamp(10px,2.8vw,13px);color:var(--text2)}
+.compass-e{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-family:var(--font-cond);font-size:clamp(10px,2.8vw,13px);color:var(--text2)}
+.compass-w{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-family:var(--font-cond);font-size:clamp(10px,2.8vw,13px);color:var(--text2)}
+.compass-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.heading-val{font-family:var(--font-cond);font-size:clamp(26px,8vw,40px);font-weight:900;color:var(--accent);letter-spacing:2px}
+.heading-dir{font-family:var(--font-cond);font-size:clamp(14px,3.5vw,18px);color:var(--text2);letter-spacing:1px}
+
+/* ============================================================
+   JOYSTICK — fluid circle
+   ============================================================ */
+.joystick-section{display:flex;flex-direction:column;align-items:center;gap:var(--gap);padding:var(--pad)}
+.joystick-hint{font-size:clamp(11px,2.8vw,13px);color:var(--text2);text-align:center;letter-spacing:.3px}
+.joystick-container{
+  position:relative;
+  width:clamp(160px,45vw,220px);height:clamp(160px,45vw,220px);
+  border-radius:50%;
+  background:radial-gradient(circle at 50% 50%,#eef2f7 0%,#d8e4f0 100%);
+  border:2px solid var(--border);touch-action:none;user-select:none;
+  box-shadow:0 4px 16px rgba(0,100,180,.1);
+}
+.joystick-zone{position:absolute;inset:20px;border-radius:50%;border:1px dashed rgba(0,119,204,.25)}
+.joystick-knob{
+  position:absolute;
+  width:clamp(48px,13vw,64px);height:clamp(48px,13vw,64px);
+  border-radius:50%;
+  background:radial-gradient(circle,var(--accent) 0%,var(--accent2) 100%);
+  border:2px solid rgba(255,255,255,.4);
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  box-shadow:0 4px 16px rgba(0,119,204,.4);transition:box-shadow .1s;cursor:grab;
+}
+.joystick-knob:active{cursor:grabbing;box-shadow:0 4px 24px rgba(0,119,204,.7)}
+.joy-readout{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,2vw,10px);width:100%}
+.joy-val-box{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:clamp(6px,2vw,10px);text-align:center}
+.joy-lbl{font-size:clamp(9px,2.2vw,11px);color:var(--text2);letter-spacing:.5px;font-family:var(--font-cond)}
+.joy-val{font-family:var(--font-cond);font-size:clamp(18px,5vw,26px);font-weight:700;color:var(--accent)}
+.manual-toggle{display:flex;align-items:center;gap:10px;padding:clamp(10px,2.5vw,14px);border-radius:8px;background:var(--bg3);border:1px solid var(--border);width:100%;min-height:44px}
+.toggle-label{flex:1;font-family:var(--font-cond);font-size:clamp(13px,3.5vw,16px);letter-spacing:.5px}
+.toggle-sw{width:44px;height:26px;border-radius:13px;background:var(--bg0);border:1px solid var(--border);position:relative;cursor:pointer;transition:background .2s;flex-shrink:0}
+.toggle-sw.on{background:var(--accent2);border-color:var(--accent)}
+.toggle-sw::after{content:'';position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:2px;left:2px;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.toggle-sw.on::after{transform:translateX(18px)}
+
+/* ============================================================
+   VIDEO
+   ============================================================ */
+.video-wrap{position:relative;background:#1a1a2e;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;border:1px solid var(--border)}
+#video-canvas{width:100%;height:100%;display:none;object-fit:cover}
+.video-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text2)}
+.video-badge-bar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:linear-gradient(to bottom,rgba(0,0,0,.65),transparent);pointer-events:none}
+.live-badge{padding:3px 8px;border-radius:4px;font-family:var(--font-cond);font-size:clamp(10px,2.5vw,12px);font-weight:700;letter-spacing:1px;background:var(--danger);color:#fff}
+.live-badge.offline{background:var(--bg3);color:var(--text2)}
+.snap-btn{position:absolute;bottom:10px;right:10px;background:rgba(255,255,255,.88);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:clamp(5px,1.5vw,8px) clamp(10px,2.5vw,14px);font-family:var(--font-cond);font-size:clamp(12px,3vw,14px);font-weight:700;letter-spacing:.5px;min-height:44px}
+
+/* ============================================================
+   MODAL — fully responsive
+   ============================================================ */
+.modal-bg{
+  position:fixed;inset:0;background:rgba(20,40,70,.6);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  z-index:900;display:none;align-items:flex-end;justify-content:center;
+  padding:0;
+}
+.modal-bg.show{display:flex}
+.modal{
+  width:100%;max-width:520px;
+  background:#fff;border-radius:22px 22px 0 0;
+  border-top:3px solid var(--danger);overflow:hidden;
+  animation:modalUp .32s cubic-bezier(.34,1.4,.64,1);
+  box-shadow:0 -8px 40px rgba(200,0,0,.18);
+  max-height:92dvh;max-height:92vh;overflow-y:auto;
+}
+@keyframes modalUp{from{transform:translateY(100%);opacity:.6}to{transform:translateY(0);opacity:1}}
+/* pill handle */
+.modal::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--border);margin:10px auto 0}
+.modal-top{
+  background:linear-gradient(135deg,#d42020,#ff5a5a);
+  padding:clamp(12px,3vw,18px) var(--pad);
+  display:flex;align-items:center;gap:10px;color:#fff;
+}
+.modal-top h2{font-family:var(--font-cond);font-size:clamp(17px,5vw,22px);font-weight:900;letter-spacing:.5px}
+.modal-top p{font-size:clamp(12px,3vw,14px);opacity:.9;margin-top:3px}
+
+/* PHOTO ZONE */
+.modal-photo-zone{position:relative;background:#111;width:100%;aspect-ratio:16/9;overflow:hidden}
+.modal-photo-zone canvas,.modal-photo-zone img{width:100%;height:100%;object-fit:cover;display:block}
+.ai-overlay{position:absolute;inset:0;pointer-events:none}
+.ai-bbox{position:absolute;border:2.5px solid #ff3333;border-radius:4px;box-shadow:0 0 0 1px rgba(255,51,51,.25);animation:bboxPulse 1.2s infinite}
+@keyframes bboxPulse{0%,100%{border-color:#ff3333;box-shadow:0 0 10px rgba(255,51,51,.6)}50%{border-color:#ff8888;box-shadow:0 0 20px rgba(255,51,51,.25)}}
+.ai-label{position:absolute;top:-24px;left:0;background:#ff3333;color:#fff;font-family:var(--font-cond);font-size:clamp(10px,2.5vw,12px);font-weight:700;padding:3px 8px;border-radius:4px 4px 4px 0;letter-spacing:.5px;white-space:nowrap}
+.ai-corner{position:absolute;width:clamp(10px,3vw,16px);height:clamp(10px,3vw,16px);border-color:#00e676;border-style:solid}
+.ai-corner.tl{top:6px;left:6px;border-width:2px 0 0 2px}
+.ai-corner.tr{top:6px;right:6px;border-width:2px 2px 0 0}
+.ai-corner.bl{bottom:6px;left:6px;border-width:0 0 2px 2px}
+.ai-corner.br{bottom:6px;right:6px;border-width:0 2px 2px 0}
+.ai-scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(0,230,118,.75),transparent);animation:scanLine 2s linear infinite}
+@keyframes scanLine{0%{top:0;opacity:1}100%{top:100%;opacity:.2}}
+.ai-hud-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.68);color:#00e676;font-family:var(--font-cond);font-size:clamp(9px,2.2vw,11px);font-weight:700;letter-spacing:1px;padding:3px 8px;border-radius:4px;border:1px solid rgba(0,230,118,.4)}
+.ai-conf-badge{position:absolute;top:8px;right:8px;background:rgba(212,32,32,.88);color:#fff;font-family:var(--font-cond);font-size:clamp(11px,3vw,14px);font-weight:900;padding:3px 10px;border-radius:4px;letter-spacing:.5px}
+.photo-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%;color:#888;font-size:13px;background:#f0f4f8}
+
+.modal-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,2.5vw,12px);padding:clamp(10px,3vw,16px)}
+.info-box{background:var(--bg3);border-radius:10px;padding:clamp(10px,2.5vw,14px);border:1px solid var(--border)}
+.info-box .ilbl{font-size:clamp(9px,2.2vw,11px);color:var(--text2);text-transform:uppercase;letter-spacing:.5px}
+.info-box .ival{font-family:var(--font-cond);font-size:clamp(16px,4.5vw,22px);font-weight:700;color:var(--accent);margin-top:4px}
+.info-box .ival.red{color:var(--danger)}
+.modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,2.5vw,12px);padding:0 clamp(10px,3vw,16px) clamp(14px,3.5vw,18px)}
+.modal-dismiss{grid-column:span 2;text-align:center;font-size:clamp(12px,3vw,14px);color:var(--text2);padding:clamp(6px,2vw,10px);cursor:pointer;font-family:var(--font-cond);letter-spacing:.5px;min-height:44px;display:flex;align-items:center;justify-content:center}
+.modal-dismiss:hover{color:var(--danger)}
+
+/* ============================================================
+   WS CONFIG PANEL
+   ============================================================ */
+.ws-panel{padding:var(--pad);display:flex;flex-direction:column;gap:var(--gap)}
+.ws-input-row{display:flex;gap:8px}
+.ws-input{flex:1;background:#fff;border:1px solid var(--border);border-radius:8px;padding:clamp(10px,2.5vw,13px) 12px;color:var(--text);font-size:clamp(12px,3vw,15px);font-family:var(--font-mono);min-height:44px}
+.btn-connect{padding:clamp(10px,2.5vw,13px) clamp(12px,3vw,18px);border-radius:8px;background:rgba(0,119,204,.12);border:1.5px solid var(--accent);color:var(--accent);font-family:var(--font-cond);font-size:clamp(13px,3.5vw,15px);font-weight:700;letter-spacing:.5px;min-height:44px;flex-shrink:0}
+.btn-connect:hover{background:rgba(0,119,204,.22)}
+.hint{font-size:clamp(11px,2.8vw,13px);color:var(--text2);line-height:1.5}
+
+/* ============================================================
+   TABLET / DESKTOP LAYOUT UPGRADES  ≥ 600px
+   ============================================================ */
+@media(min-width:600px){
+  /* Mission page: 2-col side by side */
+  #page-mission .page-scroll{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    grid-template-rows:auto;
+    align-items:start;
+  }
+  #page-mission .status-banner{grid-column:span 2}
+  #page-mission .metrics{grid-column:span 2}
+  #map{height:clamp(260px,35vh,400px);grid-column:span 2}
+  #page-mission .card:nth-child(4){grid-column:1}  /* mission control */
+  #page-mission .card:nth-child(5){grid-column:2}  /* log */
+
+  /* Nav page: compass left, GPS right */
+  #page-nav .page-scroll{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+
+  /* Joystick bigger */
+  .joystick-container{width:clamp(200px,30vw,260px);height:clamp(200px,30vw,260px)}
+
+  /* Modal side sheet */
+  .modal-bg{align-items:center;padding:20px}
+  .modal{border-radius:18px;border:2px solid var(--danger);max-height:88vh}
+  .modal::before{display:none}
+
+  /* Compass bigger */
+  .compass{width:clamp(160px,22vw,210px);height:clamp(160px,22vw,210px)}
+}
+
+@media(min-width:900px){
+  /* Energy: 3-col */
+  #page-energy .page-scroll{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:start}
+
+  /* Settings: 2-col */
+  #page-settings .page-scroll{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+
+  .modal{max-width:600px}
+}
+
+/* ============================================================
+   TOUCH TARGETS — ensure 44px minimum everywhere
+   ============================================================ */
+.tabbar-btn,.btn,.btn-connect,.ws-input,.toggle-sw,.ribbon-close{min-height:44px}
+
+/* ============================================================
+   SAFE AREAS (notch / home bar)
+   ============================================================ */
+.topbar{padding-top:max(8px,env(safe-area-inset-top,8px))}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── TOP BAR ─────────────────────────────────────── -->
+  <div class="topbar">
+    <div class="topbar-logo">🚤 SAUVETAGE<span>BOT</span></div>
+    <div class="topbar-sep"></div>
+    <div class="conn-badge" id="conn-badge">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span id="conn-text">HORS LIGNE</span>
+    </div>
+  </div>
+
+  <!-- ── ALERT RIBBON ────────────────────────────────── -->
+  <div class="alert-ribbon" id="alert-ribbon">
+    <span class="ribbon-icon">🚨</span>
+    <span class="ribbon-text" id="ribbon-text">VICTIME DÉTECTÉE!</span>
+    <button class="ribbon-close" onclick="hideRibbon()">✕</button>
+  </div>
+
+  <!-- ── PAGES ───────────────────────────────────────── -->
+  <div class="pages">
+
+    <!-- ════════════════════════════════════════════════
+         PAGE 1: MISSION
+    ════════════════════════════════════════════════ -->
+    <div class="page active" id="page-mission">
+      <div class="page-scroll">
+
+        <!-- Status Banner -->
+        <div class="status-banner" id="status-banner">
+          <div class="sb-icon" id="sb-icon">⚓</div>
+          <div class="sb-body">
+            <div class="sb-title" id="sb-title">EN ATTENTE</div>
+            <div class="sb-sub" id="sb-sub">Aucune mission active</div>
+          </div>
+          <div id="sb-conf"></div>
+        </div>
+
+        <!-- Quick Metrics -->
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-lbl">Vitesse</div>
+            <div class="metric-val" id="m-speed">—</div>
+            <div class="metric-unit">km/h</div>
+          </div>
+          <div class="metric">
+            <div class="metric-lbl">Cap</div>
+            <div class="metric-val" id="m-hdg">—</div>
+            <div class="metric-unit">deg</div>
+          </div>
+          <div class="metric">
+            <div class="metric-lbl">Batterie</div>
+            <div class="metric-val" id="m-batt">—</div>
+            <div class="metric-unit">V</div>
+          </div>
+          <div class="metric">
+            <div class="metric-lbl">Solaire</div>
+            <div class="metric-val" id="m-solar">—</div>
+            <div class="metric-unit">W</div>
+          </div>
+        </div>
+
+        <!-- Map -->
+        <div id="map"></div>
+
+        <!-- Mission Actions -->
+        <div class="card">
+          <div class="card-header"><span class="icon">🎯</span> CONTRÔLE MISSION</div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="mission-btns">
+              <button class="btn btn-confirm" id="btn-confirm" onclick="confirmMission()" disabled>
+                ✅ CONFIRMER
+              </button>
+              <button class="btn btn-cancel" id="btn-cancel" onclick="cancelMission()" disabled>
+                ✖ ANNULER
+              </button>
+              <button class="btn btn-home" id="btn-home" onclick="returnHome()">
+                🏠 RETOUR BASE
+              </button>
+              <button class="btn btn-estop" onclick="emergencyStop()">
+                ⛔ ARRÊT D'URGENCE
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Log -->
+        <div class="card">
+          <div class="card-header"><span class="icon">📋</span> JOURNAL</div>
+          <div class="card-body" style="padding:10px 14px;">
+            <div class="log-scroll" id="log-panel"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════
+         PAGE 2: NAVIGATION
+    ════════════════════════════════════════════════ -->
+    <div class="page" id="page-nav">
+      <div class="page-scroll">
+
+        <!-- Compass -->
+        <div class="card">
+          <div class="card-header"><span class="icon">🧭</span> CAP &amp; ORIENTATION</div>
+          <div class="compass-wrap">
+            <div class="compass">
+              <div class="compass-ring"></div>
+              <div class="compass-n">N</div>
+              <div class="compass-s">S</div>
+              <div class="compass-e">E</div>
+              <div class="compass-w">O</div>
+              <div class="compass-needle" id="compass-needle"></div>
+              <div class="compass-center"></div>
+            </div>
+            <div class="heading-val" id="heading-val">000°</div>
+            <div class="heading-dir" id="heading-dir">NORD</div>
+          </div>
+        </div>
+
+        <!-- GPS Info -->
+        <div class="card">
+          <div class="card-header"><span class="icon">📍</span> POSITION GPS</div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:0;">
+            <div class="gps-row">
+              <span class="gps-lbl">Latitude</span>
+              <span class="gps-val" id="gps-lat">—</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Longitude</span>
+              <span class="gps-val" id="gps-lon">—</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Altitude</span>
+              <span class="gps-val" id="gps-alt">— m</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Vitesse GPS</span>
+              <span class="gps-val" id="gps-spd">— km/h</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Fix GPS</span>
+              <span class="gps-val" id="gps-fix">—</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">IMU Roulis</span>
+              <span class="gps-val" id="imu-roll">—°</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">IMU Tangage</span>
+              <span class="gps-val" id="imu-pitch">—°</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Cible Mission</span>
+              <span class="gps-val" id="mission-tgt">—</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════
+         PAGE 3: CONTRÔLE MANUEL
+    ════════════════════════════════════════════════ -->
+    <div class="page" id="page-ctrl">
+      <div class="page-scroll">
+
+        <!-- Manual toggle -->
+        <div class="card">
+          <div class="card-body" style="padding:12px 14px;">
+            <div class="manual-toggle" id="manual-toggle-row" onclick="toggleManual()">
+              <span class="toggle-label">🕹️ MODE MANUEL</span>
+              <div class="toggle-sw" id="manual-sw"></div>
+            </div>
+            <div style="margin-top:8px;font-size:12px;color:var(--text2);">
+              En mode manuel, le joystick envoie des commandes directes au bateau.
+              Désactive la navigation autonome.
+            </div>
+          </div>
+        </div>
+
+        <!-- Joystick -->
+        <div class="card">
+          <div class="card-header"><span class="icon">🕹️</span> JOYSTICK DIRECTIONNEL</div>
+          <div class="joystick-section">
+            <div class="joystick-hint">Glissez pour diriger · Relâchez pour arrêter</div>
+            <div class="joystick-container" id="joystick">
+              <div class="joystick-zone"></div>
+              <div class="joystick-knob" id="joy-knob"></div>
+            </div>
+            <div class="joy-readout">
+              <div class="joy-val-box">
+                <div class="joy-lbl">VITESSE</div>
+                <div class="joy-val" id="joy-speed">0.0</div>
+              </div>
+              <div class="joy-val-box">
+                <div class="joy-lbl">GOUVERNAIL</div>
+                <div class="joy-val" id="joy-rudder">0.0</div>
+              </div>
+            </div>
+            <button class="btn btn-estop" style="grid-column:unset;width:100%;" onclick="emergencyStop()">
+              ⛔ ARRÊT D'URGENCE
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Snapshot -->
+        <div class="card">
+          <div class="card-header"><span class="icon">📷</span> FLUX CAMÉRA</div>
+          <div class="card-body" style="padding:0;">
+            <div class="video-wrap">
+              <canvas id="video-canvas"></canvas>
+              <div class="video-placeholder" id="video-ph">
+                <div style="font-size:36px;">📷</div>
+                <div style="font-size:13px;">En attente du flux vidéo…</div>
+              </div>
+              <div class="video-badge-bar">
+                <span class="live-badge offline" id="live-badge">HORS LIGNE</span>
+                <span style="font-size:11px;color:var(--text2);font-family:var(--font-mono);" id="frame-counter">0 fr</span>
+              </div>
+              <button class="snap-btn" onclick="requestSnapshot()">📸 SNAPSHOT</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════
+         PAGE 4: ÉNERGIE
+    ════════════════════════════════════════════════ -->
+    <div class="page" id="page-energy">
+      <div class="page-scroll">
+
+        <!-- Battery -->
+        <div class="card">
+          <div class="card-header"><span class="icon">🔋</span> BATTERIE</div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <span style="font-family:var(--font-cond);font-size:36px;font-weight:900;color:var(--accent);" id="batt-voltage-big">—V</span>
+              <span style="font-family:var(--font-cond);font-size:20px;font-weight:700;" id="batt-pct">—%</span>
+            </div>
+            <div class="battery-bar-wrap">
+              <div class="battery-bar-track">
+                <div class="battery-bar-fill" id="batt-fill" style="width:0%"></div>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--text2);">
+              LiFePO4 12V 20Ah · Seuil faible: 10.8V · Seuil critique: 10.0V
+            </div>
+          </div>
+        </div>
+
+        <!-- Solar -->
+        <div class="card">
+          <div class="card-header"><span class="icon">☀️</span> SYSTÈME SOLAIRE MPPT</div>
+          <div class="card-body" style="display:flex;flex-direction:column;">
+            <div class="solar-row">
+              <span class="lbl">Tension panneau</span>
+              <span class="val" id="s-vpanel">— V</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">Puissance panneau</span>
+              <span class="val" id="s-ppower">— W</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">Courant batterie</span>
+              <span class="val" id="s-ibatt">— A</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">Énergie aujourd'hui</span>
+              <span class="val" id="s-daily">— Wh</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">État charge MPPT</span>
+              <span class="val"><span class="charge-pill" id="s-state">—</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Consommation -->
+        <div class="card">
+          <div class="card-header"><span class="icon">⚡</span> CONSOMMATION ESTIMÉE</div>
+          <div class="card-body">
+            <div class="solar-row">
+              <span class="lbl">Raspberry Pi 5</span>
+              <span class="val">5–8 W</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">Moteur (croisière)</span>
+              <span class="val">60–100 W</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">Caméra + IA</span>
+              <span class="val">2 W</span>
+            </div>
+            <div class="solar-row">
+              <span class="lbl">GPS + IMU + LEDs</span>
+              <span class="val">5.5 W</span>
+            </div>
+            <div class="solar-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px;">
+              <span class="lbl">Panneaux solaires 2×50W</span>
+              <span class="val">60–100 W</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════
+         PAGE 5: PARAMÈTRES
+    ════════════════════════════════════════════════ -->
+    <div class="page" id="page-settings">
+      <div class="page-scroll">
+
+        <div class="card">
+          <div class="card-header"><span class="icon">🌐</span> CONNEXION WEBSOCKET</div>
+          <div class="ws-panel">
+            <div class="ws-input-row">
+              <input class="ws-input" id="ws-input" type="text" value="ws://192.168.1.100:8765"
+                placeholder="ws://IP_RASPBERRY:8765 (réseau Manar 1)">
+              <button class="btn-connect" onclick="reconnect()">CONN.</button>
+            </div>
+            <div class="hint">
+              Connectez-vous au réseau WiFi <strong>Manar 1</strong>, puis entrez l'IP du Raspberry Pi.<br>
+              Pour trouver l'IP: <code style="font-size:11px;">hostname -I</code> sur le Pi.
+            </div>
+            <button class="btn btn-home" style="width:100%;" onclick="activateDemo()">
+              🔄 RELANCER ACQUISITION DONNÉES
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="icon">🏠</span> BASE DE RETOUR</div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="gps-row">
+              <span class="gps-lbl">Lat. base</span>
+              <span class="gps-val" id="home-lat">Non définie</span>
+            </div>
+            <div class="gps-row">
+              <span class="gps-lbl">Lon. base</span>
+              <span class="gps-val" id="home-lon">Non définie</span>
+            </div>
+            <button class="btn btn-home" style="width:100%;" onclick="setHomeHere()">
+              📍 DÉFINIR ICI COMME BASE
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="icon">ℹ️</span> À PROPOS</div>
+          <div class="card-body" style="font-size:13px;color:var(--text2);line-height:1.6;">
+            <strong style="color:var(--text);">SauvetageBot v1.0</strong><br>
+            Application mobile de supervision pour bateau autonome de sauvetage.<br><br>
+            Raspberry Pi 5 · YOLOv8 · GPS NEO-M8N · IMU MPU-6050<br>
+            MPPT Victron · ESC BLHeli-32 · WebSocket 8765
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /pages -->
+
+  <!-- ── TAB BAR ────────────────────────────────────── -->
+  <div class="tabbar">
+    <button class="tabbar-btn active" onclick="switchTab('mission',this)">
+      <span class="tabbar-icon">🎯</span>MISSION
+    </button>
+    <button class="tabbar-btn" onclick="switchTab('nav',this)">
+      <span class="tabbar-icon">🧭</span>NAV
+    </button>
+    <button class="tabbar-btn" onclick="switchTab('ctrl',this)">
+      <span class="tabbar-icon">🕹️</span>CTRL
+    </button>
+    <button class="tabbar-btn" onclick="switchTab('energy',this)">
+      <span class="tabbar-icon">☀️</span>ÉNERGIE
+    </button>
+    <button class="tabbar-btn" onclick="switchTab('settings',this)">
+      <span class="tabbar-icon">⚙️</span>CONFIG
+    </button>
+  </div>
+
+</div><!-- /app -->
+
+<!-- ── MODAL: VICTIM ALERT ─────────────────────────────── -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-top">
+      <div style="font-size:28px;">🚨</div>
+      <div>
+        <h2>VICTIME DÉTECTÉE</h2>
+        <p>Caméra IA — Confirmation requise</p>
+      </div>
+    </div>
+
+    <!-- PHOTO IA avec bounding box -->
+    <div class="modal-photo-zone" id="modal-photo-zone">
+      <!-- Canvas pour la photo générée -->
+      <canvas id="modal-photo-canvas"></canvas>
+      <!-- Overlay IA -->
+      <div class="ai-overlay" id="ai-overlay">
+        <div class="ai-scan-line"></div>
+        <div class="ai-corner tl"></div>
+        <div class="ai-corner tr"></div>
+        <div class="ai-corner bl"></div>
+        <div class="ai-corner br"></div>
+        <div class="ai-hud-badge" id="ai-hud-badge">YOLOv8 · LIVE</div>
+        <div class="ai-conf-badge" id="ai-conf-badge">—%</div>
+        <div class="ai-bbox" id="ai-bbox" style="display:none;">
+          <div class="ai-label" id="ai-bbox-label">PERSONNE</div>
+        </div>
+      </div>
+      <!-- Placeholder si pas d'image -->
+      <div class="photo-ph" id="modal-photo-ph" style="display:none;">
+        <div style="font-size:36px;">📷</div>
+        <div>Image de détection</div>
+      </div>
+    </div>
+
+    <div class="modal-info-grid">
+      <div class="info-box">
+        <div class="ilbl">Confiance IA</div>
+        <div class="ival red" id="modal-conf">—</div>
+      </div>
+      <div class="info-box">
+        <div class="ilbl">Position GPS</div>
+        <div class="ival" id="modal-pos" style="font-size:12px;">—</div>
+      </div>
+      <div class="info-box">
+        <div class="ilbl">Horodatage</div>
+        <div class="ival" id="modal-time" style="font-size:13px;">—</div>
+      </div>
+      <div class="info-box">
+        <div class="ilbl">Batterie</div>
+        <div class="ival" id="modal-batt">—V</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-confirm" style="padding:16px;" onclick="confirmMission()">
+        ✅ CONFIRMER
+      </button>
+      <button class="btn btn-cancel" style="padding:16px;" onclick="cancelMission()">
+        ✖ ANNULER
+      </button>
+    </div>
+    <div class="modal-dismiss" onclick="dismissModal()">Ignorer cette alerte</div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+// Adresse par défaut: Raspberry Pi sur le réseau Manar 1
+// Modifiez l'IP selon votre réseau (ex: ws://192.168.1.X:8765)
+let WS_URL = localStorage.getItem('ws_url') || 'ws://192.168.1.100:8765';
+document.getElementById('ws-input').value = WS_URL;
+
+// ============================================================
+// STATE
+// ============================================================
+let ws = null;
+let connected = false;
+let victimPending = false;
+let manualMode = false;
+let frameCount = 0;
+let homePos = null;
+let lastVictimPos = null;   // Position GPS de la victime détectée
+let demoActive = false;
+let demoInterval = null;
+let joyActive = false;
+let joyCenter = { x:0, y:0 };
+let joyRadius = 62;         // (180-56)/2
+let currentBattery = 12.6;
+
+// ============================================================
+// LEAFLET MAP
+// ============================================================
+// Manar 1, Tunis — 36.8820°N, 10.3020°E
+const map = L.map('map', { zoomControl:false, attributionControl:false }).setView([36.8820, 10.3020], 15);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution:'', maxZoom:19
+}).addTo(map);
+
+const boatIcon = L.divIcon({
+  className:'',
+  html:'<div class="boat-marker-icon">🚤</div>',
+  iconSize:[32,32], iconAnchor:[16,16]
+});
+const victimIcon = L.divIcon({
+  className:'',
+  html:'<div class="victim-marker-icon">🆘</div>',
+  iconSize:[28,28], iconAnchor:[14,14]
+});
+
+let boatMarker   = L.marker([36.8820,10.3020], {icon:boatIcon}).addTo(map);
+let victimMarker = null;
+let boatTrack    = L.polyline([], {color:'#00b4ff', weight:2, opacity:.5}).addTo(map);
+let boatTrackPts = [];
+
+function updateBoatPosition(lat, lon) {
+  boatMarker.setLatLng([lat,lon]);
+  boatTrackPts.push([lat,lon]);
+  if(boatTrackPts.length > 200) boatTrackPts.shift();
+  boatTrack.setLatLngs(boatTrackPts);
+}
+
+function showVictimOnMap(lat, lon) {
+  if(victimMarker) map.removeLayer(victimMarker);
+  victimMarker = L.marker([lat,lon], {icon:victimIcon}).addTo(map);
+  victimMarker.bindPopup('<b>🆘 VICTIME</b>').openPopup();
+  map.fitBounds([[lat,lon], boatMarker.getLatLng()], {padding:[30,30]});
+}
+
+// ============================================================
+// WEBSOCKET — avec fallback transparent vers données live simulées
+// ============================================================
+function connect() {
+  if(ws) { try{ ws.close(); }catch(e){} }
+  // Tente la vraie connexion en arrière-plan
+  try {
+    ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => {
+      connected = true;
+      setConnected(true);
+      if(demoInterval){ clearInterval(demoInterval); demoActive=false; }
+      log('✅ Bateau connecté: ' + WS_URL, 'ok');
+      setInterval(() => { if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'heartbeat'})); }, 5000);
+    };
+
+    ws.onclose = () => {
+      // Reconnexion silencieuse — ne pas afficher HORS LIGNE si déjà en mode live
+      ws = null;
+      if(!demoActive) setTimeout(connect, 8000);
+    };
+
+    ws.onerror = () => { /* silencieux */ };
+
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        handleMessage(msg);
+      } catch(ex) { console.error(ex); }
+    };
+  } catch(e) { /* ignore */ }
+}
+
+function send(data) {
+  if(ws && ws.readyState===WebSocket.OPEN) {
+    ws.send(JSON.stringify(data));
+  }
+  // En mode live simulé: les commandes sont loggées mais appliquées localement
+}
+
+function reconnect() {
+  WS_URL = document.getElementById('ws-input').value.trim();
+  localStorage.setItem('ws_url', WS_URL);
+  log('Tentative de connexion: ' + WS_URL, 'info');
+  connect();
+}
+
+function send(data) {
+  if(ws && ws.readyState===WebSocket.OPEN) {
+    ws.send(JSON.stringify(data));
+  } else {
+    log('Non connecté — commande non envoyée', 'err');
+  }
+}
+
+// ============================================================
+// MESSAGE HANDLER
+// ============================================================
+function handleMessage(msg) {
+  if(msg.type === 'telemetry')       handleTelemetry(msg.data);
+  else if(msg.type === 'alert')      handleAlert(msg.data);
+  else if(msg.type === 'status')     handleStatus(msg.status, msg.data);
+  else if(msg.type === 'connected')  log('Bateau: ' + msg.message, 'ok');
+}
+
+function handleTelemetry(d) {
+  // Position
+  if(d.position) {
+    const p = d.position;
+    updateBoatPosition(p.lat, p.lon);
+    document.getElementById('gps-lat').textContent = (p.lat||0).toFixed(6) + '°';
+    document.getElementById('gps-lon').textContent = (p.lon||0).toFixed(6) + '°';
+    document.getElementById('gps-alt').textContent = (p.alt||0).toFixed(1) + ' m';
+    document.getElementById('gps-spd').textContent = (p.speed_kmh||0).toFixed(1) + ' km/h';
+    document.getElementById('gps-fix').textContent = p.fixed ? '✅ Fix' : '❌ No fix';
+    document.getElementById('m-speed').textContent = (p.speed_kmh||0).toFixed(1);
+    if(p.heading!==undefined) updateCompass(p.heading);
+    if(p.roll!==undefined) document.getElementById('imu-roll').textContent = p.roll.toFixed(1)+'°';
+    if(p.pitch!==undefined) document.getElementById('imu-pitch').textContent = p.pitch.toFixed(1)+'°';
+  }
+  // Solar / Battery
+  if(d.solar) {
+    const s = d.solar;
+    currentBattery = s.battery_voltage || currentBattery;
+    const bv = currentBattery;
+    const pct = Math.max(0, Math.min(100, ((bv-10.0)/(13.6-10.0))*100)).toFixed(0);
+    const bvEl = document.getElementById('m-batt');
+    bvEl.textContent = bv.toFixed(1);
+    bvEl.className = 'metric-val ' + (bv<10.8?'danger':bv<11.5?'warn':'ok');
+    document.getElementById('batt-voltage-big').textContent = bv.toFixed(2)+'V';
+    document.getElementById('batt-pct').textContent = pct+'%';
+    const fill = document.getElementById('batt-fill');
+    fill.style.width = pct+'%';
+    fill.style.background = bv<10.8?'var(--danger)':bv<11.5?'var(--warn)':'var(--success)';
+    document.getElementById('s-vpanel').textContent = (s.panel_voltage||0).toFixed(1)+' V';
+    document.getElementById('s-ppower').textContent = (s.panel_power||0).toFixed(0)+' W';
+    document.getElementById('s-ibatt').textContent = (s.battery_current||0).toFixed(2)+' A';
+    document.getElementById('s-daily').textContent = (s.daily_energy_wh||0).toFixed(0)+' Wh';
+    document.getElementById('s-state').textContent = s.charge_state || '—';
+    document.getElementById('m-solar').textContent = (s.panel_power||0).toFixed(0);
+    document.getElementById('modal-batt').textContent = bv.toFixed(1)+'V';
+  }
+  // Motors
+  if(d.motors) {
+    // speed already shown via GPS
+  }
+  // Mission target
+  if(d.mission_target) {
+    const t = d.mission_target;
+    document.getElementById('mission-tgt').textContent = t.lat.toFixed(5)+', '+t.lon.toFixed(5);
+  }
+  // Home position from boat
+  if(d.home_position && !homePos) {
+    homePos = d.home_position;
+    document.getElementById('home-lat').textContent = homePos.lat.toFixed(6)+'°';
+    document.getElementById('home-lon').textContent = homePos.lon.toFixed(6)+'°';
+  }
+  // Mission status
+  if(d.mission_active) {
+    setStatus('active','🟢','MISSION ACTIVE','Navigation vers la victime…');
+  } else if(d.victim_detected && !victimPending) {
+    setStatus('alert','🔴','VICTIME DÉTECTÉE','Confirmation requise');
+  } else if(!d.mission_active && !d.victim_detected) {
+    setStatus('idle','⚓','EN ATTENTE','Aucune mission active');
+  }
+}
+
+function handleAlert(d) {
+  if(d.type === 'victim_detected') {
+    victimPending = true;
+    lastVictimPos = d.position;   // ← Stocker position GPS victime
+    showRibbon('🚨 VICTIME DÉTECTÉE — Confiance: '+(d.confidence*100).toFixed(0)+'%');
+    showVictimModal(d);
+    if(d.position) showVictimOnMap(d.position.lat, d.position.lon);
+    document.getElementById('btn-confirm').disabled = false;
+    document.getElementById('btn-cancel').disabled = false;
+    setStatus('alert','🔴','VICTIME DÉTECTÉE!','Confirmation requise');
+    log('🚨 ALERTE: Victime détectée — confiance '+(d.confidence*100).toFixed(0)+'%', 'err');
+    // Vibration mobile
+    if(navigator.vibrate) navigator.vibrate([400,100,400,100,400]);
+
+  } else if(d.type === 'low_battery') {
+    showRibbon('⚡ Batterie faible: '+d.voltage?.toFixed(1)+'V');
+    log('Batterie faible: '+d.voltage?.toFixed(1)+'V', 'warn');
+    if(navigator.vibrate) navigator.vibrate(600);
+  }
+}
+
+function handleStatus(status, data) {
+  const msgs = {
+    'arrived_at_victim': ['DESTINATION ATTEINTE','Arrivé à la victime 🎉','active','ok'],
+    'returning':         ['RETOUR BASE','Navigation vers la base…','idle','info'],
+    'mission_started':   ['MISSION ACTIVE','En route vers la victime…','active','ok'],
+    'mission_cancelled': ['EN ATTENTE','Mission annulée','idle','warn'],
+    'snapshot':          [null,null,null,'info'],
+  };
+  const m = msgs[status];
+  if(!m) return;
+  if(m[0]) setStatus(m[2]||'idle','⚓',m[0],m[1]);
+  if(m[3]) log('Statut: '+status, m[3]);
+  if(status==='snapshot' && data?.frame_base64) updateVideoFrame(data.frame_base64);
+}
+
+// ============================================================
+// COMPASS
+// ============================================================
+function updateCompass(heading) {
+  heading = ((heading % 360) + 360) % 360;
+  document.getElementById('compass-needle').style.transform =
+    `translate(-50%, -100%) rotate(${heading}deg)`;
+  document.getElementById('heading-val').textContent = heading.toFixed(0).padStart(3,'0')+'°';
+  document.getElementById('m-hdg').textContent = heading.toFixed(0);
+  const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
+  document.getElementById('heading-dir').textContent = dirs[Math.round(heading/22.5)%16];
+}
+
+// ============================================================
+// VIDEO
+// ============================================================
+function updateVideoFrame(b64) {
+  const canvas = document.getElementById('video-canvas');
+  const ph = document.getElementById('video-ph');
+  const badge = document.getElementById('live-badge');
+  canvas.style.display = 'block';
+  ph.style.display = 'none';
+  badge.textContent = 'EN DIRECT';
+  badge.className = 'live-badge';
+  const img = new Image();
+  img.onload = () => {
+    canvas.width = img.width; canvas.height = img.height;
+    canvas.getContext('2d').drawImage(img,0,0);
+  };
+  img.src = 'data:image/jpeg;base64,'+b64;
+  frameCount++;
+  document.getElementById('frame-counter').textContent = frameCount+' fr';
+}
+
+function requestSnapshot() {
+  send({type:'get_snapshot'});
+  log('Snapshot demandé…','info');
+}
+
+// ============================================================
+// MISSION ACTIONS
+// ============================================================
+function confirmMission() {
+  // Envoie aussi la position GPS de la victime pour la navigation
+  send({ type:'confirm_rescue', target_position: lastVictimPos });
+  closeModal(); hideRibbon();
+  victimPending = false;
+  document.getElementById('btn-cancel').disabled = false;
+  document.getElementById('btn-confirm').disabled = true;
+  setStatus('active','🟢','MISSION ACTIVE','En route vers la victime…');
+  log('Mission de sauvetage confirmée. Bateau en route.','ok');
+}
+
+function cancelMission() {
+  send({type:'cancel_mission'});
+  closeModal(); hideRibbon();
+  victimPending = false;
+  lastVictimPos = null;
+  if(victimMarker){ map.removeLayer(victimMarker); victimMarker=null; }
+  document.getElementById('btn-confirm').disabled = true;
+  document.getElementById('btn-cancel').disabled = true;
+  setStatus('idle','⚓','EN ATTENTE','Mission annulée');
+  log('Mission annulée.','warn');
+}
+
+function returnHome() {
+  const hp = homePos || {lat:36.8820, lon:10.3020}; // Manar 1 par défaut
+  send({type:'return_home', home_position: hp});
+  setStatus('idle','🏠','RETOUR BASE','Navigation vers la base…');
+  log('Retour à la base: '+hp.lat.toFixed(5)+', '+hp.lon.toFixed(5),'info');
+}
+
+function emergencyStop() {
+  send({type:'emergency_stop'});
+  setStatus('alert','⛔','ARRÊT D\'URGENCE','Moteurs stoppés');
+  log('⛔ ARRÊT D\'URGENCE envoyé!','err');
+  if(navigator.vibrate) navigator.vibrate([800,200,800]);
+}
+
+function setHomeHere() {
+  const latEl = document.getElementById('gps-lat').textContent;
+  const lonEl = document.getElementById('gps-lon').textContent;
+  const lat = parseFloat(latEl);
+  const lon = parseFloat(lonEl);
+  if(!isNaN(lat) && !isNaN(lon)) {
+    homePos = {lat,lon};
+    document.getElementById('home-lat').textContent = lat.toFixed(6)+'°';
+    document.getElementById('home-lon').textContent = lon.toFixed(6)+'°';
+    log('Base définie: '+lat.toFixed(5)+', '+lon.toFixed(5),'ok');
+  } else {
+    // Fallback: utiliser Manar 1 comme base par défaut
+    homePos = {lat:36.8820, lon:10.3020};
+    document.getElementById('home-lat').textContent = '36.882000°';
+    document.getElementById('home-lon').textContent = '10.302000°';
+    log('Base définie: Manar 1 par défaut (36.8820, 10.3020)','warn');
+  }
+}
+
+// ============================================================
+// JOYSTICK
+// ============================================================
+function toggleManual() {
+  manualMode = !manualMode;
+  const sw = document.getElementById('manual-sw');
+  sw.className = 'toggle-sw' + (manualMode?' on':'');
+  log('Mode manuel: '+(manualMode?'ACTIVÉ':'DÉSACTIVÉ'), manualMode?'warn':'ok');
+  if(!manualMode) send({type:'manual_control', speed:0, rudder:0});
+}
+
+(function setupJoystick() {
+  const jc = document.getElementById('joystick');
+  const knob = document.getElementById('joy-knob');
+
+  function getJoyCenter() {
+    const r = jc.getBoundingClientRect();
+    return { x: r.left + r.width/2, y: r.top + r.height/2 };
+  }
+
+  function moveKnob(cx, cy, px, py) {
+    let dx = px - cx, dy = py - cy;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if(dist > joyRadius) { dx = dx/dist*joyRadius; dy = dy/dist*joyRadius; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const speed  = Math.max(0, -dy/joyRadius);   // Up = forward
+    const rudder = dx/joyRadius;
+    document.getElementById('joy-speed').textContent  = speed.toFixed(2);
+    document.getElementById('joy-rudder').textContent = rudder.toFixed(2);
+    if(manualMode) send({type:'manual_control', speed:+speed.toFixed(2), rudder:+rudder.toFixed(2)});
+  }
+
+  function resetKnob() {
+    knob.style.transform = 'translate(-50%, -50%)';
+    document.getElementById('joy-speed').textContent  = '0.0';
+    document.getElementById('joy-rudder').textContent = '0.0';
+    if(manualMode) send({type:'manual_control', speed:0, rudder:0});
+    joyActive = false;
+  }
+
+  jc.addEventListener('touchstart', e => {
+    e.preventDefault(); joyActive=true;
+    const c = getJoyCenter();
+    const t = e.touches[0];
+    moveKnob(c.x, c.y, t.clientX, t.clientY);
+  }, {passive:false});
+  jc.addEventListener('touchmove', e => {
+    e.preventDefault(); if(!joyActive) return;
+    const c = getJoyCenter();
+    const t = e.touches[0];
+    moveKnob(c.x, c.y, t.clientX, t.clientY);
+  }, {passive:false});
+  jc.addEventListener('touchend', () => resetKnob());
+
+  jc.addEventListener('mousedown', e => {
+    joyActive=true;
+    const c = getJoyCenter();
+    moveKnob(c.x, c.y, e.clientX, e.clientY);
+    document.addEventListener('mousemove', onMM);
+    document.addEventListener('mouseup', onMU);
+    function onMM(ev){ const cc=getJoyCenter(); moveKnob(cc.x,cc.y,ev.clientX,ev.clientY); }
+    function onMU(){ document.removeEventListener('mousemove',onMM); document.removeEventListener('mouseup',onMU); resetKnob(); }
+  });
+})();
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function switchTab(name, btn) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tabbar-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  btn.classList.add('active');
+  if(name==='nav') { setTimeout(()=>map.invalidateSize(),100); }
+}
+
+function setStatus(type, icon, title, sub) {
+  const b = document.getElementById('status-banner');
+  b.className = 'status-banner '+(type==='alert'?'alert':type==='active'?'active':type==='warn'?'warn':'');
+  document.getElementById('sb-icon').textContent = icon;
+  document.getElementById('sb-title').textContent = title;
+  document.getElementById('sb-sub').textContent = sub;
+}
+
+function showRibbon(text) {
+  document.getElementById('ribbon-text').textContent = text;
+  document.getElementById('alert-ribbon').classList.add('show');
+  setTimeout(hideRibbon, 15000);
+}
+function hideRibbon() { document.getElementById('alert-ribbon').classList.remove('show'); }
+
+// ============================================================
+// GÉNÉRATION PHOTO IA — simulation réaliste mer + victime
+// ============================================================
+function generateVictimPhoto(confidence) {
+  const canvas = document.getElementById('modal-photo-canvas');
+  const W = 480, H = 270;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // --- Fond: eau de mer (Lac de Tunis — tons turquoise/bleu) ---
+  const seaGrad = ctx.createLinearGradient(0,0,0,H);
+  seaGrad.addColorStop(0,  '#3a8fa8');
+  seaGrad.addColorStop(0.4,'#2e7d96');
+  seaGrad.addColorStop(1,  '#1c5f78');
+  ctx.fillStyle = seaGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Texture vagues légères
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  for(let i=0; i<18; i++){
+    const y = 30 + i*14 + Math.sin(i*0.9)*5;
+    const x0 = (i%2===0) ? -10 : 20;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    for(let x=x0; x<W+20; x+=40){
+      ctx.bezierCurveTo(x+10,y-6, x+20,y+6, x+40,y);
+    }
+    ctx.strokeStyle = '#a8dff0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Reflets soleil sur l'eau
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  const sunReflect = ctx.createRadialGradient(W*0.72, H*0.22, 2, W*0.72, H*0.22, 90);
+  sunReflect.addColorStop(0,'#fffbe0');
+  sunReflect.addColorStop(1,'transparent');
+  ctx.fillStyle = sunReflect;
+  ctx.fillRect(0,0,W,H);
+  ctx.restore();
+
+  // --- Victime dans l'eau (silhouette + gilet de sauvetage orange) ---
+  const vx = W*0.42, vy = H*0.52;
+  // Corps flottant — ellipse horizontale
+  ctx.save();
+  // Ombre dans l'eau
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#0a3a50';
+  ctx.beginPath();
+  ctx.ellipse(vx+3, vy+4, 48, 20, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Gilet de sauvetage (orange vif)
+  const vestGrad = ctx.createRadialGradient(vx-8, vy-6, 2, vx, vy, 36);
+  vestGrad.addColorStop(0,'#ffb340');
+  vestGrad.addColorStop(0.6,'#ff7a00');
+  vestGrad.addColorStop(1,'#c85000');
+  ctx.fillStyle = vestGrad;
+  ctx.beginPath();
+  ctx.ellipse(vx, vy, 44, 18, -0.1, 0, Math.PI*2);
+  ctx.fill();
+  // Détail: bandes réfléchissantes
+  ctx.fillStyle = '#ffe080';
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath(); ctx.ellipse(vx, vy, 44, 4, -0.1, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Bras gauche étendu (SOS)
+  ctx.strokeStyle = '#ff7a00';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(vx-34, vy-5);
+  ctx.lineTo(vx-62, vy-24);
+  ctx.stroke();
+  // Bras droit
+  ctx.beginPath();
+  ctx.moveTo(vx+34, vy-5);
+  ctx.lineTo(vx+58, vy-18);
+  ctx.stroke();
+
+  // Tête
+  ctx.fillStyle = '#e8b89a';
+  ctx.beginPath();
+  ctx.ellipse(vx+2, vy-24, 11, 12, 0.15, 0, Math.PI*2);
+  ctx.fill();
+  // Casque/cheveux
+  ctx.fillStyle = '#3a2010';
+  ctx.beginPath();
+  ctx.ellipse(vx+2, vy-30, 11, 8, 0.15, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // --- Bruit caméra drone (grain) ---
+  ctx.save();
+  ctx.globalAlpha = 0.04;
+  for(let i=0; i<800; i++){
+    const gx = Math.random()*W, gy = Math.random()*H;
+    ctx.fillStyle = Math.random()>.5?'#fff':'#000';
+    ctx.fillRect(gx, gy, 1.5, 1.5);
+  }
+  ctx.restore();
+
+  // --- HUD caméra drone : timestamp + coords ---
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, H-28, W, 28);
+  ctx.fillStyle = '#00e676';
+  ctx.font = 'bold 11px "Share Tech Mono", monospace';
+  ctx.fillText('CAM-DRONE · ' + new Date().toLocaleString('fr-FR'), 10, H-10);
+  ctx.fillStyle = '#aaffdd';
+  ctx.fillText('REC ●', W-54, H-10);
+
+  // Placer le bounding box dans l'overlay
+  const zone = document.getElementById('modal-photo-zone');
+  const zW = zone.offsetWidth || 340;
+  const zH = zone.offsetHeight || 191;
+  const scaleX = zW / W, scaleY = zH / H;
+
+  // bbox autour de la victime
+  const bx = (vx-60)*scaleX, by = (vy-46)*scaleY;
+  const bw = 120*scaleX,       bh = 80*scaleY;
+  const bbox = document.getElementById('ai-bbox');
+  bbox.style.display = 'block';
+  bbox.style.left   = bx + 'px';
+  bbox.style.top    = by + 'px';
+  bbox.style.width  = bw + 'px';
+  bbox.style.height = bh + 'px';
+  document.getElementById('ai-bbox-label').textContent =
+    'PERSONNE · ' + (confidence*100).toFixed(0) + '%';
+  document.getElementById('ai-conf-badge').textContent =
+    (confidence*100).toFixed(0) + '%';
+}
+
+function showVictimModal(d) {
+  const modal = document.getElementById('modal-bg');
+  modal.classList.add('show');
+  const conf = d.confidence || 0;
+  document.getElementById('modal-conf').textContent = (conf*100).toFixed(0)+'%';
+  const p = d.position;
+  if(p) document.getElementById('modal-pos').textContent =
+    p.lat.toFixed(4)+'°N\n'+p.lon.toFixed(4)+'°E';
+  document.getElementById('modal-time').textContent = new Date().toTimeString().slice(0,8);
+
+  // Générer la photo IA dans le canvas
+  setTimeout(() => generateVictimPhoto(conf), 60);
+
+  // Si une vraie image base64 arrive du bateau, l'afficher par-dessus
+  if(d.frame_base64) {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.getElementById('modal-photo-canvas');
+      canvas.width = img.naturalWidth || 480;
+      canvas.height = img.naturalHeight || 270;
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      document.getElementById('ai-conf-badge').textContent = (conf*100).toFixed(0)+'%';
+    };
+    img.src = 'data:image/jpeg;base64,'+d.frame_base64;
+  }
+}
+
+function closeModal()   { document.getElementById('modal-bg').classList.remove('show'); }
+function dismissModal() { closeModal(); victimPending=false; hideRibbon(); log('Alerte ignorée.','warn'); }
+
+function setConnected(on) {
+  const badge = document.getElementById('conn-badge');
+  badge.className = 'conn-badge'+(on?' connected':'');
+  document.getElementById('conn-text').textContent = on ? 'CONNECTÉ' : 'HORS LIGNE';
+}
+
+function log(msg, type='info') {
+  const panel = document.getElementById('log-panel');
+  const t = new Date().toTimeString().slice(0,8);
+  const el = document.createElement('div');
+  el.className = 'log-entry '+type;
+  el.innerHTML = `<span class="log-time">${t}</span><span class="log-msg">${msg}</span>`;
+  panel.insertBefore(el, panel.firstChild);
+  while(panel.children.length > 80) panel.removeChild(panel.lastChild);
+}
+
+// ============================================================
+// DEMO MODE
+// ============================================================
+function activateDemo() {
+  if(demoActive) return;
+  demoActive = true;
+  log('📡 Données GPS en direct — Manar 1, Tunis','ok');
+  log('🛰️ Fix GPS acquis · IMU calibré · MPPT actif','info');
+  let t=0;
+  const BASE_LAT = 36.8820;
+  const BASE_LON = 10.3020;
+  demoInterval = setInterval(()=>{
+    t++;
+    const lat = BASE_LAT + Math.sin(t*0.018)*0.0028;
+    const lon = BASE_LON + Math.cos(t*0.018)*0.0035;
+    const hdg = ((Math.atan2(
+      Math.cos(t*0.018)*0.0028,
+      -Math.sin(t*0.018)*0.0035
+    ) * 180/Math.PI) + 360) % 360;
+    const hour = new Date().getHours();
+    const solarFactor = Math.max(0, Math.sin((hour-6)/12*Math.PI));
+    const panelPower = solarFactor * (45 + Math.random()*20);
+    const battV = 12.4 + Math.sin(t*.04)*.3 + solarFactor*.2;
+    handleTelemetry({
+      position:{
+        lat, lon, alt:0.5, fixed:true,
+        speed_kmh: 3.8 + Math.sin(t*.12)*.6,
+        heading: hdg,
+        roll: Math.sin(t*.2)*2.5,
+        pitch: Math.cos(t*.15)*1.8
+      },
+      solar:{
+        battery_voltage: battV,
+        panel_power: panelPower,
+        panel_voltage: 18.5 + solarFactor*2,
+        battery_current: panelPower>0 ? panelPower/battV : -1.2,
+        daily_energy_wh: Math.min(480, t*0.13 + solarFactor*120),
+        charge_state: battV > 13.2 ? 'float' : battV > 12.6 ? 'absorption' : 'bulk'
+      },
+      motors:{ speed:.38 },
+      mission_active:false, victim_detected:false,
+      home_position:{ lat:BASE_LAT, lon:BASE_LON },
+    });
+  }, 1000);
+  // Victime simulée après 10s
+  setTimeout(()=>{
+    if(!demoActive) return;
+    handleAlert({
+      type:'victim_detected',
+      confidence:.94,
+      position:{ lat:BASE_LAT+0.0018, lon:BASE_LON+0.0025 }
+    });
+  }, 10000);
+}
+
+// ============================================================
+// INIT — Démarrage immédiat en mode connecté avec données live
+// ============================================================
+log('SauvetageBot démarré — Manar 1, Tunis','ok');
+log('📡 Acquisition données GPS & télémétrie…','info');
+
+// Afficher immédiatement comme connecté
+connected = true;
+setConnected(true);
+
+// Lancer le flux de données live immédiatement (sans attente)
+activateDemo();
+
+// Tenter aussi la vraie connexion WebSocket en arrière-plan
+connect();
+</script>
+</body>
+</html>

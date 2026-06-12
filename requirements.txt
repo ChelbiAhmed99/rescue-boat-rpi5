@@ -1,0 +1,39 @@
+# ============================================================
+# Bateau de Sauvetage Autonome — Dépendances Python
+# ✅ Compatible Raspberry Pi 5 + Kali Linux
+# ============================================================
+# Installer avec:
+#   pip install -r requirements.txt --break-system-packages
+# ou dans venv:
+#   pip install -r requirements.txt
+
+# === IA & Vision ===
+ultralytics>=8.0.0          # YOLOv8 — détection victimes
+opencv-python>=4.8.0        # Traitement image/vidéo
+numpy>=1.24.0               # Calculs numériques
+Pillow>=10.0.0              # Manipulation images
+
+# === Communication ===
+websockets>=12.0            # Serveur WebSocket
+aiohttp>=3.9.0              # HTTP async (API REST optionnelle)
+
+# === Hardware RPi 5 ===
+# ⚠️  RPi.GPIO NE FONCTIONNE PAS sur RPi 5
+# Utiliser rpi-lgpio (drop-in replacement compatible RPi.GPIO)
+rpi-lgpio>=0.4              # Remplace RPi.GPIO sur RPi 5
+lgpio>=0.2.2.0              # GPIO natif RPi 5 (recommandé)
+smbus2>=0.4.3               # I2C pour MPU-6050
+spidev>=3.6                 # SPI pour MCP3008 ADC
+pyserial>=3.5               # UART pour GPS NEO-6M
+
+# === Caméra RPi 5 ===
+picamera2>=0.3.12           # Caméra native RPi 5 (libcamera Python)
+
+# === GPS ===
+pynmea2>=1.19.0             # Parsing trames NMEA GPS
+
+# === Audio ===
+pygame>=2.5.0               # Lecture sons WAV
+
+# === Utilitaires ===
+python-dotenv>=1.0.0        # Variables d'environnement
